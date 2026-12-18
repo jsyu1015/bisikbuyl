@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보 비식별화 도구</title>
+<meta name="claude:search" content="A browser-only tool that de-identifies personal information in Korean text or tables. Paste text or a CSV/Excel table and it detects names, resident registration numbers, phone numbers, account numbers, IDs, emails and addresses, then masks them partially, fully, or replaces them with consistent pseudonym tokens. Cobalt title strip, white panels, color-highlighted results with a copyable mapping table. Also known as a PII masking, anonymization or pseudonymization tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b1020,#e7ebff);--zone:light-dark(#eef2ff,#121a33);--line:light-dark(#cfd8f5,#27314f);--cob:light-dark(#1240e0,#6d8bff);--mut:light-dark(#4a5578,#9aa6cc);--card:light-dark(#fff,#0e1426)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans KR",sans-serif;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--cob);background:var(--cob);color:#fff;border-radius:6px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--cob)}
+:focus-visible{outline:3px solid #e0115f;outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#1240e0;color:#fff;padding:22px 16px 18px}
+header .w,main .w,.opts .w{max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(28px,4.5vw,44px);font-weight:700}
+header p{margin:8px 0 0;font-size:15px;opacity:.9}
+.lock{display:inline-flex;gap:8px;align-items:center;margin-top:12px;background:rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:14px}
+.tabs{display:flex;gap:4px;margin-top:18px;flex-wrap:wrap}
+.tabs button{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff}
+.tabs button[aria-selected=true]{background:#fff;color:#1240e0;border-color:#fff}
+</style>
+<header>
+  <div class="w">
+    <h1>개인정보 비식별화 도구</h1>
+    <p>텍스트나 표를 붙여 넣으면 이름·주민번호·연락처·계좌·ID·주소 등을 찾아 가려 줍니다.</p>
+    <div class="lock">입력한 데이터는 이 브라우저 안에서만 처리되며 어디에도 전송·저장되지 않습니다</div>
+    <div class="tabs" role="tablist">
+      <button id="tab-text" role="tab" aria-selected="true">텍스트</button>
+      <button id="tab-table" role="tab" aria-selected="false">표 (CSV · 엑셀)</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.opts{background:var(--zone);border-bottom:1px solid var(--line);padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.lab{font-weight:600;font-size:14px;color:var(--mut);margin-right:4px}
+.seg{display:inline-flex;border:1px solid var(--cob);border-radius:6px;overflow:hidden;flex-wrap:wrap}
+.seg label{display:flex;align-items:center;min-height:44px;padding:0 14px;cursor:pointer;font-size:15px}
+.seg input{position:absolute;opacity:0}
+.seg label:has(input:checked){background:var(--cob);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid #e0115f}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:14px;cursor:pointer}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.chip input{width:16px;height:16px;accent-color:var(--c)}
+details.more{margin-top:12px}
+details.more summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--cob);min-height:32px}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:8px}
+.lists label{font-size:14px;font-weight:600}
+.lists textarea{width:100%;min-height:72px;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:16px}
+.lists small{display:block;color:var(--mut);font-size:13px}
+</style>
+<section class="opts">
+  <div class="w">
+    <div class="row">
+      <span class="lab">가리는 방식</span>
+      <div class="seg" role="radiogroup" aria-label="가리는 방식">
+        <label><input type="radio" name="mode" id="m-partial" value="partial" checked>부분 마스킹 <span style="opacity:.7;margin-left:6px;font-size:13px">김*준</span></label>
+        <label><input type="radio" name="mode" id="m-mask" value="mask">전체 마스킹 <span style="opacity:.7;margin-left:6px;font-size:13px">***</span></label>
+        <label><input type="radio" name="mode" id="m-token" value="token">가명 토큰 <span style="opacity:.7;margin-left:6px;font-size:13px">[이름1]</span></label>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <details class="more">
+      <summary>이름 목록 · 제외 단어 직접 지정</summary>
+      <div class="lists">
+        <div><label for="names">추가로 가릴 이름·단어</label><small>쉼표나 줄바꿈으로 구분 (예: 기관명, 별명)</small><textarea id="names" placeholder="홍길동, 한빛요양원"></textarea></div>
+        <div><label for="excl">가리지 않을 단어</label><small>잘못 가려진 항목은 결과에서 클릭해도 여기에 추가됩니다</small><textarea id="excl" placeholder="고혈압 환자"></textarea></div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<style>
+main{padding:20px 16px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px}
+.pane{border:1px solid var(--line);border-radius:8px;background:var(--card);display:flex;flex-direction:column}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--zone);border-radius:8px 8px 0 0}
+.ph h2{font-size:18px}
+.ph .acts{display:flex;gap:6px;flex-wrap:wrap}
+.ph button{min-height:38px;font-size:14px;padding:0 12px}
+textarea.src{flex:1;min-height:340px;width:100%;border:0;padding:14px;resize:vertical;background:transparent;font:15px/1.7 Inter,"Noto Sans KR",monospace}
+.out{flex:1;min-height:340px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 Inter,"Noto Sans KR",sans-serif}
+mark{background:color-mix(in srgb,var(--c) 16%,transparent);color:inherit;border-bottom:2px solid var(--c);border-radius:3px;padding:0 2px;cursor:pointer}
+.sum{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.sum span{display:flex;gap:6px;align-items:baseline;border-left:4px solid var(--c);padding:4px 10px;background:var(--zone);border-radius:0 6px 6px 0;font-size:14px}
+.sum b{font:700 22px "Space Grotesk",sans-serif}
+.hint{color:var(--mut);font-size:13px;margin:8px 0 0}
+.note{font-size:13px;color:var(--mut)}
+</style>
+<main>
+<div class="w">
+
+<section id="p-text">
+  <div class="grid">
+    <div class="pane">
+      <div class="ph"><h2>원본 입력</h2><div class="acts"><button class="ghost" id="t-sample">예시 넣기</button><button class="ghost" id="t-clear">지우기</button></div></div>
+      <textarea class="src" id="t-in" aria-label="원본 텍스트" spellcheck="false" placeholder="개인정보가 포함된 텍스트를 붙여 넣으세요."></textarea>
+    </div>
+    <div class="pane">
+      <div class="ph"><h2>비식별화 결과</h2><div class="acts"><button id="t-copy">결과 복사</button></div></div>
+      <div class="out" id="t-out" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="sum" id="t-sum"></div>
+  <p class="hint">결과에서 색으로 표시된 부분에 마우스를 올리면 원문이 보이고, 클릭하면 '가리지 않을 단어'에 추가됩니다. 예시 버튼의 데이터는 모두 가상입니다.</p>
+</section>
+
+<style>
+.tin{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tin label.file{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border:1px solid var(--cob);border-radius:6px;color:var(--cob);font-weight:600;font-size:14px;cursor:pointer}
+.tin input[type=file]{position:absolute;opacity:0;width:1px}
+.cfg{width:100%;border-collapse:collapse;font-size:14px}
+.cfg th,.cfg td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.cfg select{min-height:40px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);width:100%}
+.cfg td.ex{color:var(--mut);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prev{width:100%;border-collapse:collapse;font-size:14px}
+.prev th{background:var(--zone);position:sticky;top:0}
+.prev th,.prev td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tblbox{max-height:420px;overflow:auto}
+</style>
+<section id="p-table" hidden>
+  <div class="grid">
+    <div class="pane">
+      <div class="ph"><h2>표 데이터 입력</h2>
+        <div class="acts tin">
+          <label class="file">파일 열기 (CSV·XLSX)<input type="file" id="f-in" accept=".csv,.tsv,.txt,.xlsx,.xls"></label>
+          <button class="ghost" id="b-sample">예시 넣기</button>
+        </div>
+      </div>
+      <textarea class="src" id="b-in" style="min-height:220px" aria-label="표 데이터" spellcheck="false" placeholder="엑셀에서 표를 복사해 붙여 넣거나 CSV 파일을 여세요. 첫 줄은 열 이름으로 사용합니다."></textarea>
+      <div style="padding:8px 14px;border-top:1px solid var(--line)" class="note"><label><input type="checkbox" id="b-head" checked> 첫 줄이 열 이름</label> · <span id="b-info"></span></div>
+    </div>
+    <div class="pane">
+      <div class="ph"><h2>열별 처리 방법</h2></div>
+      <div class="scroll" style="padding:4px 6px"><table class="cfg"><thead><tr><th>열</th><th>예시 값</th><th style="min-width:170px">처리</th></tr></thead><tbody id="b-cfg"><tr><td colspan="3" class="note">데이터를 넣으면 열 목록이 나타납니다.</td></tr></tbody></table></div>
+    </div>
+  </div>
+  <div class="pane" style="margin-top:18px">
+    <div class="ph"><h2>비식별화 결과 <span class="note" id="b-cnt"></span></h2><div class="acts"><button id="b-copy-tsv">엑셀용 복사</button><button class="ghost" id="b-copy-csv">CSV로 복사</button></div></div>
+    <div class="tblbox"><table class="prev" id="b-out"></table></div>
+  </div>
+  <div class="sum" id="b-sum"></div>
+  <p class="hint">'엑셀용 복사' 후 엑셀 시트에 그대로 붙여 넣으면 됩니다. 미리보기는 처음 200행까지 보여 주며 복사는 전체 행이 됩니다.</p>
+</section>
+
+<style>
+.map{margin-top:26px;border:1px solid var(--line);border-radius:8px}
+.map summary{padding:12px 14px;cursor:pointer;font-weight:600;background:var(--zone);border-radius:8px}
+.map .body{padding:12px 14px}
+.warn{border-left:4px solid #e0115f;padding:8px 12px;background:color-mix(in srgb,#e0115f 8%,transparent);font-size:14px;margin:0 0 12px}
+</style>
+<details class="map" id="map">
+  <summary>가명 대응표 (재식별 키) — <span id="map-n">0</span>건</summary>
+  <div class="body">
+    <p class="warn">대응표는 가명을 원래 정보로 되돌릴 수 있는 키입니다. 비식별화된 자료와 함께 보내거나 같은 곳에 보관하지 말고, 접근이 제한된 곳에 따로 보관하세요.</p>
+    <div class="acts" style="margin-bottom:10px"><button class="ghost" id="map-copy">대응표 복사</button></div>
+    <div class="tblbox"><table class="prev" id="map-tbl"></table></div>
+  </div>
+</details>
+
+<style>
+.foot{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--mut);max-width:80ch}
+.foot li{margin:4px 0}
+</style>
+<section class="foot">
+  <h3 style="font-size:17px;color:var(--ink);margin-bottom:6px">사용 전에 알아 둘 점</h3>
+  <ul>
+    <li>규칙(패턴) 기반 자동 탐지라서 형식이 특이한 정보는 놓치거나, 개인정보가 아닌 단어를 가릴 수 있습니다. 외부 제출·공개 전에 결과를 꼭 직접 확인하세요.</li>
+    <li>이름은 '성명:', '예금주' 같은 표시어나 '님·씨·환자' 같은 호칭이 붙은 경우에 찾습니다. 한 번 찾은 이름은 문서 전체에서 함께 가려집니다. 표시어 없이 나오는 이름은 '추가로 가릴 이름'에 넣어 주세요.</li>
+    <li>생년월일·나이·지역 등 간접 식별자가 결합되면 재식별될 수 있습니다. 표 모드의 '연도만 남기기', '연령대로 바꾸기'를 활용하세요.</li>
+  </ul>
+</section>
+
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const TYPES=[
+ {k:'rrn',n:'주민·외국인등록번호',t:'주민번호',c:'#d61f69'},
+ {k:'card',n:'카드번호',t:'카드',c:'#c2410c'},
+ {k:'email',n:'이메일',t:'이메일',c:'#7c3aed'},
+ {k:'phone',n:'전화번호',t:'전화',c:'#0e7490'},
+ {k:'passport',n:'여권번호',t:'여권',c:'#9333ea'},
+ {k:'license',n:'운전면허번호',t:'면허',c:'#a16207'},
+ {k:'ip',n:'IP 주소',t:'IP',c:'#64748b'},
+ {k:'id',n:'ID·회원·환자번호',t:'ID',c:'#0f766e'},
+ {k:'account',n:'계좌·기타 긴 번호',t:'계좌',c:'#b91c1c'},
+ {k:'date',n:'날짜·생년월일',t:'날짜',c:'#4d7c0f'},
+ {k:'name',n:'이름',t:'이름',c:'#1240e0'},
+ {k:'addr',n:'주소',t:'주소',c:'#15803d'}
+];
+const T=Object.fromEntries(TYPES.map((x,i)=>[x.k,{...x,p:i}]));
+
+/* option chips */
+$('chips').innerHTML=TYPES.map(x=>`<label class="chip" style="--c:${x.c}"><input type="checkbox" id="on-${x.k}" checked><i></i>${x.n}</label>`).join('');
+
+const SUR='김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진나지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경사부';
+const STOP=new Set('고객 선생 교수 환자 학생 부모 보호자 어머 아버 어머니 아버지 회원 사장 기사 간호 의사 여러분 모두 우리 저희 당신 대상 대상자 담당 신청 작성 관리 주임 과장 팀장 원장 이사 부장 사용자 관계자 형님 누님 언니 오빠 동생 친구 아이 여사 손님 주민 시민 국민 선배 후배 동기 조교 조원 반장 대표 수강생 교육생 고혈압 당뇨 노인 소아 중증 경증 외래 입원 신규 재원 퇴원 남성 여성 임산부 성인 기존 고령 장애 일반 해당 다른 이번 지난 모든 각 전체 신생아 산모 영아 유아 청소년 노년 중년 재가 방문 상담 지역 보건 학부모 담임 원생 수급자'.split(' '));
+const TITLE_END=/(선생|교수|원장|과장|팀장|부장|간호|환자)$/;
+
+const digitsOf=s=>(s.match(/\d/g)||[]).length;
+function rx(re,type,grp,filter){
+  return t=>{const out=[];re.lastIndex=0;let m;
+    while((m=re.exec(t))){ if(!m[0]){re.lastIndex++;continue}
+      let s=m.index,e=s+m[0].length;
+      if(grp){const ix=m.indices&&m.indices[grp]; if(!ix)continue; [s,e]=ix}
+      const v=t.slice(s,e); if(filter&&!filter(v,m))continue;
+      out.push({s,e,type,g:m});}
+    return out;};
+}
+const DET=[
+ rx(/(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s?-?\s?[1-8]\d{6}(?!\d)/g,'rrn'),
+ rx(/(?<!\d)(?:\d{4}[- ]){3}\d{4}(?!\d)|(?<!\d)\d{4}-\d{6}-\d{5}(?!\d)|(?<!\d)\d{16}(?!\d)/g,'card'),
+ rx(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,'email'),
+ rx(/\+82[- ]?1[016789][- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<![\d-])01[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)|(?<![\d-])0(?:2|[3-6][1-5]|70|50\d)[- .)]\s?\d{3,4}[- .]\d{4}(?!\d)/g,'phone'),
+ rx(/(?<![A-Za-z0-9])[MSRODG](?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])/g,'passport'),
+ rx(/(?<!\d)\d{2}-\d{2}-\d{6}-\d{2}(?!\d)/g,'license'),
+ rx(/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g,'ip'),
+ rx(/(?<![A-Za-z가-힣])(?:ID|아이디|사번|학번|환자\s?번호|등록\s?번호|차트\s?번호|회원\s?번호|병록\s?번호|계정|user(?:name)?)\s*[:：=]?\s*([A-Za-z0-9][A-Za-z0-9._\-@]{2,29})/gid,'id',1),
+ rx(/(?:계좌(?:번호)?|은행|뱅크|농협|신협|새마을금고|우체국)\s*[:：]?\s*(\d[\d -]{6,22}\d)/gd,'account',1,v=>{const n=digitsOf(v);return n>=8&&n<=16}),
+ rx(/(?<![\d-])\d{2,6}(?:-\d{2,7}){1,4}(?![\d-])/g,'account',0,v=>{const n=digitsOf(v);return n>=10&&n<=16}),
+ rx(/(?<!\d)\d{11,14}(?!\d)/g,'account'),
+ rx(/(?<!\d)(?:19|20)\d{2}\s?(?:[.\-/]|년)\s?(?:0?[1-9]|1[0-2])\s?(?:[.\-/]|월)\s?(?:0?[1-9]|[12]\d|3[01])일?(?!\d)/g,'date'),
+ rx(/(?:생년월일|생일|DOB)\s*[:：]?\s*(\d{6}|\d{8})(?!\d)/gid,'date',1),
+ rx(/((?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북|충청남|충북|충남|전라북|전라남|전북|전남|경상북|경상남|경북|경남|제주)[가-힣]{0,6}?)\s+([가-힣]{1,6}(?:시|군|구))(?:\s+[가-힣]{1,6}구)?(?:\s+[가-힣0-9]{1,10}(?:읍|면|동|리|로|길|가)(?:\s?\d+(?:-\d+)?(?:번길|길|번지)?)?)+(?:[\s,]*(?:\d+층|\d+동|\d+호|[가-힣A-Za-z0-9]{1,12}(?:아파트|빌라|빌딩|타워|오피스텔|맨션|하우스)))*(?:\s*\([가-힣0-9,\s]{1,20}\))?/gd,'addr')
+];
+const NAME_LABEL=/(?:이름|성명|성함|환자명|대상자명|보호자|담당자|작성자|예금주|수신인|발신인|신청인|수령인|Name)\s*[:：]?\s*([가-힣]{2,4}?(?=님|씨|[^가-힣]|$)|[A-Z][a-z]+(?:\s[A-Z][a-z]+){1,2})/gd;
+const NAME_HON=/(?<![가-힣])([가-힣]{2,4}?)\s?(?:님|씨|선생님|교수님|간호사|환자|학생|원장님|과장님|팀장님|부장님|어르신|할머니|할아버지|보호자)/gd;
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+
+function words(id){return $(id).value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean)}
+function findNames(t,custom){
+  const set=new Set(custom);
+  let m; NAME_LABEL.lastIndex=0;
+  while((m=NAME_LABEL.exec(t))){const v=m[1];if(!STOP.has(v))set.add(v)}
+  NAME_HON.lastIndex=0;
+  while((m=NAME_HON.exec(t))){const v=m[1];
+    if(STOP.has(v)||TITLE_END.test(v)||!SUR.includes(v[0]))continue;
+    set.add(v)}
+  return [...set].sort((a,b)=>b.length-a.length);
+}
+
+/* ---------- masking ---------- */
+function maskChars(s,keep){ // keep(i,n) for alnum chars
+  const n=(s.match(/[0-9A-Za-z]/g)||[]).length;let i=0;
+  return s.replace(/[0-9A-Za-z]/g,c=>keep(i++,n)?c:'*');
+}
+function partial(type,v,g){
+  switch(type){
+    case 'rrn': return maskChars(v,i=>i<7);
+    case 'card': return maskChars(v,(i,n)=>i<4||i>=n-4);
+    case 'phone':{const runs=[...v.matchAll(/\d+/g)];
+      if(runs.length>=3){const r=runs[runs.length-2];return v.slice(0,r.index)+'*'.repeat(r[0].length)+v.slice(r.index+r[0].length)}
+      return maskChars(v,(i,n)=>i<n-8||i>=n-4);}
+    case 'email':{const [l,d]=v.split('@');return l.slice(0,2)+'*'.repeat(Math.max(2,l.length-2))+'@'+d}
+    case 'passport': return maskChars(v,i=>i<4);
+    case 'license':{return v.replace(/^(\d{2}-\d{2}-)\d{6}/,'$1******')}
+    case 'ip':{const p=v.split('.');return p[0]+'.'+p[1]+'.*.*'}
+    case 'id': return v.slice(0,2)+'*'.repeat(Math.max(2,v.length-2));
+    case 'account': return maskChars(v,(i,n)=>i>=n-4);
+    case 'date':{const n=digitsOf(v);return maskChars(v,i=>i<(n===6?2:4))}
+    case 'name':{
+      if(/^[A-Za-z]/.test(v))return v.split(/\s+/).map(w=>w[0]+'*'.repeat(w.length-1)).join(' ');
+      if(v.length===2)return v[0]+'*';
+      return v[0]+'*'.repeat(v.length-2)+v[v.length-1];}
+    case 'addr':{const m=g&&g.indices;
+      if(m&&m[1]&&m[2])return g[1]+' '+g[2]+' ***';
+      return v.split(/\s+/).slice(0,2).join(' ')+' ***';}
+  }
+  return '*'.repeat(v.length);
+}
+const full=(type,v)=>type==='addr'?'***':v.replace(/[^\s\-.@/()]/g,'*');
+
+let MAP=new Map(),ROWS=[],CNT={};
+function resetMap(){MAP=new Map();ROWS=[];CNT={}}
+function token(type,v,label){
+  const key=type+'\u0000'+v;let r=MAP.get(key);
+  if(!r){CNT[type]=(CNT[type]||0)+1;r=label?label(CNT[type]):`[${T[type]?T[type].t:type}${CNT[type]}]`;MAP.set(key,r);ROWS.push([r,v,T[type]?T[type].n:type])}
+  return r;
+}
+const mode=()=>document.querySelector('input[name=mode]:checked').value;
+function rep(type,v,g){const md=mode();return md==='token'?token(type,v):md==='mask'?full(type,v):partial(type,v,g)}
+
+/* ---------- core: text -> spans ---------- */
+function analyze(t,names,excl){
+  const on=k=>$('on-'+k).checked;
+  let spans=[];
+  for(const d of DET)for(const s of d(t))if(on(s.type))spans.push(s);
+  if(on('name')&&names.length){
+    const re=new RegExp('(?<![가-힣A-Za-z])(?:'+names.map(reEsc).join('|')+')','g');let m;
+    while((m=re.exec(t)))spans.push({s:m.index,e:m.index+m[0].length,type:'name'});
+  }
+  spans=spans.filter(s=>!excl.has(t.slice(s.s,s.e).trim()));
+  spans.sort((a,b)=>T[a.type].p-T[b.type].p||(b.e-b.s)-(a.e-a.s));
+  const acc=[];
+  for(const s of spans)if(!acc.some(a=>s.s<a.e&&a.s<s.e))acc.push(s);
+  return acc.sort((a,b)=>a.s-b.s);
+}
+function deid(t,names,excl,stats){
+  const sp=analyze(t,names,excl);let out='',html='',p=0;
+  for(const s of sp){
+    const v=t.slice(s.s,s.e),r=rep(s.type,v,s.g);
+    out+=t.slice(p,s.s)+r;
+    html+=esc(t.slice(p,s.s))+`<mark style="--c:${T[s.type].c}" data-v="${esc(v)}" title="${esc(T[s.type].n+' · 원문: '+v)}">${esc(r)}</mark>`;
+    p=s.e; if(stats)stats[s.type]=(stats[s.type]||0)+1;
+  }
+  out+=t.slice(p);html+=esc(t.slice(p));
+  return {out,html};
+}
+function sumHTML(stats){
+  const ks=TYPES.filter(x=>stats[x.k]);
+  if(!ks.length)return '<span style="--c:var(--line)">찾은 개인정보 없음</span>';
+  return ks.map(x=>`<span style="--c:${x.c}"><b>${stats[x.k]}</b>${x.n}</span>`).join('');
+}
+function renderMap(){
+  $('map-n').textContent=ROWS.length;
+  $('map-tbl').innerHTML=ROWS.length?'<tr><th>가명</th><th>원래 값</th><th>종류</th></tr>'+ROWS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join(''):'<tr><td class="note">가명 토큰 방식이나 표의 \'가명 ID\' 처리를 쓰면 대응표가 여기에 만들어집니다.</td></tr>';
+}
+
+/* ---------- text mode ---------- */
+let TEXT_OUT='';
+function runText(){
+  resetMap();
+  const t=$('t-in').value,excl=new Set(words('excl'));
+  const names=$('on-name').checked?findNames(t,words('names')).filter(n=>!excl.has(n)):[];
+  const st={};const r=deid(t,names,excl,st);
+  TEXT_OUT=r.out;
+  $('t-out').innerHTML=t?r.html:'<span class="note">왼쪽에 텍스트를 넣으면 결과가 여기에 표시됩니다.</span>';
+  $('t-sum').innerHTML=t?sumHTML(st):'';
+  renderMap();
+}
+
+/* ---------- table mode ---------- */
+const ACTS=[['auto','자동 탐지'],['keep','그대로 두기'],['name','이름으로 가리기'],['pseudo','가명 ID로 바꾸기 (P0001)'],['mask','전체 *로 가리기'],['year','연도만 남기기'],['age','연령대로 바꾸기 (40대)'],['drop','열 삭제']];
+let GRID=[],HEAD=[],CFG=[];
+function parseDelim(txt){
+  const d=txt.split('\n',1)[0].includes('\t')?'\t':',';
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<txt.length;i++){const c=txt[i];
+    if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"'&&f==='')q=true;
+    else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c;}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()!==''));
+}
+function guess(h){
+  if(/이름|성명|성함|예금주|보호자명|name/i.test(h))return 'name';
+  if(/나이|연령|age/i.test(h))return 'age';
+  if(/생년|생일|birth|dob/i.test(h))return 'year';
+  if(/^(no|번호|순번|연번)$/i.test(h.trim()))return 'keep';
+  return 'auto';
+}
+function loadGrid(){
+  const rows=parseDelim($('b-in').value);
+  const hasH=$('b-head').checked;
+  const w=Math.max(0,...rows.map(r=>r.length));
+  HEAD=hasH&&rows.length?rows[0].map((h,i)=>h.trim()||`열${i+1}`):Array.from({length:w},(_,i)=>`열${i+1}`);
+  while(HEAD.length<w)HEAD.push(`열${HEAD.length+1}`);
+  GRID=hasH?rows.slice(1):rows;
+  const prev=CFG;CFG=HEAD.map((h,i)=>prev[i]&&prev[i].h===h?prev[i]:{h,a:guess(h)});
+  $('b-info').textContent=rows.length?`${GRID.length}행 · ${HEAD.length}열`:'';
+  $('b-cfg').innerHTML=HEAD.length?HEAD.map((h,i)=>`<tr><td><b>${esc(h)}</b></td><td class="ex">${esc((GRID.find(r=>r[i])||[])[i]||'')}</td><td><select id="col-${i}" data-i="${i}" aria-label="${esc(h)} 처리 방법">${ACTS.map(([v,l])=>`<option value="${v}"${CFG[i].a===v?' selected':''}>${l}</option>`).join('')}</select></td></tr>`).join(''):'<tr><td colspan="3" class="note">데이터를 넣으면 열 목록이 나타납니다.</td></tr>';
+}
+let TBL_OUT=[];
+function runTable(){
+  resetMap();
+  const excl=new Set(words('excl')),st={};
+  const allText=GRID.map((r,ri)=>r.filter((_,i)=>CFG[i]&&CFG[i].a==='auto').join('\n')).join('\n');
+  const names=$('on-name').checked?findNames(allText,words('names')).filter(n=>!excl.has(n)):[];
+  const keepCols=CFG.map((c,i)=>c.a!=='drop'?i:-1).filter(i=>i>=0);
+  const yy=new Date().getFullYear()%100;
+  const cell=(v,i)=>{const a=CFG[i].a,s=(v??'').toString();if(!s.trim())return s;
+    switch(a){
+      case 'keep':return s;
+      case 'name':st.name=(st.name||0)+1;return rep('name',s.trim());
+      case 'pseudo':return token('col'+i,s.trim(),n=>'P'+String(n).padStart(4,'0'));
+      case 'mask':return s.replace(/[^\s\-.@/()]/g,'*');
+      case 'year':{let m=s.match(/(?:19|20)\d{2}/);if(m)return m[0];m=s.match(/^\s*(\d{2})\d{4}\s*$/);if(m){const y=+m[1];return (y>yy?'19':'20')+m[1]}return s.replace(/\d/g,'*')}
+      case 'age':{const n=parseFloat(s);return isNaN(n)?s:(Math.floor(n/10)*10)+'대'}
+      default:return deid(s,names,excl,st).out;}
+  };
+  TBL_OUT=GRID.map(r=>keepCols.map(i=>cell(r[i],i)));
+  const H=keepCols.map(i=>HEAD[i]);
+  TBL_OUT.head=H;
+  $('b-out').innerHTML=GRID.length?'<tr>'+H.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>'+TBL_OUT.slice(0,200).map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join(''):'<tr><td class="note">결과가 여기에 표시됩니다.</td></tr>';
+  $('b-cnt').textContent=GRID.length?`· ${TBL_OUT.length}행 ${H.length}열`:'';
+  $('b-sum').innerHTML=GRID.length?sumHTML(st):'';
+  renderMap();
+}
+const toTSV=()=>[TBL_OUT.head,...TBL_OUT].map(r=>r.map(c=>/[\t\n"]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join('\t')).join('\n');
+const toCSV=()=>[TBL_OUT.head,...TBL_OUT].map(r=>r.map(c=>/[,\n"]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join(',')).join('\n');
+
+/* ---------- wiring ---------- */
+let tab='text';
+function run(){tab==='text'?runText():runTable()}
+let tm;const later=f=>{clearTimeout(tm);tm=setTimeout(f,180)};
+function setTab(x){tab=x;$('tab-text').setAttribute('aria-selected',x==='text');$('tab-table').setAttribute('aria-selected',x==='table');$('p-text').hidden=x!=='text';$('p-table').hidden=x!=='table';if(x==='table')loadGrid();run()}
+$('tab-text').onclick=()=>setTab('text');$('tab-table').onclick=()=>setTab('table');
+$('t-in').addEventListener('input',()=>later(runText));
+$('b-in').addEventListener('input',()=>later(()=>{loadGrid();runTable()}));
+$('b-head').addEventListener('change',()=>{loadGrid();runTable()});
+$('b-cfg').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!=null){CFG[i].a=e.target.value;runTable()}});
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',run));
+$('chips').addEventListener('change',run);
+$('names').addEventListener('input',()=>later(run));$('excl').addEventListener('input',()=>later(run));
+$('t-out').addEventListener('click',e=>{const m=e.target.closest('mark');if(!m)return;
+  const v=m.dataset.v.trim(),ex=$('excl');ex.value=(ex.value.trim()?ex.value.trim()+'\n':'')+v;
+  document.querySelector('details.more').open=true;runText()});
+$('t-clear').onclick=()=>{$('t-in').value='';runText();$('t-in').focus()};
+
+async function copy(text,btn){
+  const old=btn.textContent;let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(_){
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(__){}ta.remove();}
+  btn.textContent=ok?'복사됨':'복사 실패';setTimeout(()=>btn.textContent=old,1500);
+}
+$('t-copy').onclick=e=>copy(TEXT_OUT,e.currentTarget);
+$('b-copy-tsv').onclick=e=>copy(toTSV(),e.currentTarget);
+$('b-copy-csv').onclick=e=>copy(toCSV(),e.currentTarget);
+$('map-copy').onclick=e=>copy(['가명\t원래 값\t종류',...ROWS.map(r=>r.join('\t'))].join('\n'),e.currentTarget);
+
+/* file input */
+let xlsxP;
+const loadXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=rej;document.head.append(s)}));
+$('f-in').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('b-info').textContent='파일 읽는 중…';
+  try{
+    if(/\.xlsx?$/i.test(f.name)){
+      const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+      $('b-in').value=rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
+    }else $('b-in').value=await f.text();
+    loadGrid();runTable();
+  }catch(err){$('b-info').textContent='파일을 읽지 못했습니다. CSV로 저장해 다시 시도하거나 표를 복사해 붙여 넣어 주세요.'}
+  e.target.value='';
+});
+
+const SAMPLE_T=`[상담 기록] 2026.11.03
+성명: 김민준 (생년월일 1985-04-12)
+주민등록번호: 850412-1234567
+연락처: 010-2345-6789 / 이메일 minjun.kim@example.com
+주소: 서울특별시 강남구 테헤란로 123 4층 401호
+환불 계좌: 국민은행 123456-78-901234 (예금주 김민준)
+보호자 이서연 씨(딸)에게 02-555-1234로 연락함. 김민준 님은 다음 주 재방문 예정.
+사이트 아이디: mjkim85, 접속 IP 192.168.10.25`;
+const SAMPLE_B=`연번	이름	나이	생년월일	전화번호	주소	메모
+1	김민준	41	1985-04-12	010-2345-6789	서울특별시 강남구 테헤란로 123	보호자 이서연 씨 동행
+2	박지아	29	1997-08-30	010-9876-5432	경기도 성남시 분당구 판교로 45	특이사항 없음
+3	최도윤	67	1959-02-03	031-777-8888	부산광역시 해운대구 센텀중앙로 78	계좌 신한 110-234-567890로 환급`;
+$('t-sample').onclick=()=>{$('t-in').value=SAMPLE_T;runText()};
+$('b-sample').onclick=()=>{$('b-in').value=SAMPLE_B;loadGrid();runTable()};
+
+$('t-in').value=SAMPLE_T;
+runText();
+}
+</script>
+</body>
+</html>
